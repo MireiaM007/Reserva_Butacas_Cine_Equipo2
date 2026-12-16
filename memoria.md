@@ -23,3 +23,4 @@ Equipo:
 Por que solo un cliente consigue la butaca:
 
 ## 3. Por que los avisos se envian despues de soltar el mutex de Cine
+
