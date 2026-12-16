@@ -12,10 +12,10 @@ Equipo:
 
 | Fecha      | Duracion | Asistentes     |
 | 16/12/2026 | 40 min   | Todo el equipo |
-Creamos el repositorio de Github.
-Subimos el zip descomprimido del código dado por el profesor.
-Creamos las branchs.
-Ponemos el primer prompt de ia.
+| - Creamos el repositorio de Github.    |
+| - Subimos el zip descomprimido del código dado por el profesor. |
+| - Creamos las branchs. |
+| - Ponemos el primer prompt de ia. |
 
 
 
