@@ -1,6 +1,5 @@
 # Memoria del trabajo: servidor de reserva de butacas
 
-
 Equipo:
 
 - Alejandro Ruiz Vélez
