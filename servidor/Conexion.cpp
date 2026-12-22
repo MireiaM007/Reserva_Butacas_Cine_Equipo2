@@ -27,8 +27,15 @@ bool Conexion::leerLinea(std::string& linea, bool& demasiadoLarga) {
 }
 
 bool Conexion::enviar(const std::string& texto) {
-    // TODO: framing (anadir protocolo::FIN_LINEA) y requisito de concurrencia 5
-    //       ("Escritura en un socket protegida").
+    std::lock_guard<std::mutex> cerrojo(_mutexEnvio);   // solo escribe un hilo a la vez
+    asio::error_code error;
+
+    std::string mensaje = texto + protocolo::FIN_LINEA;  // la respuesta, con el '\n'
+    asio::write(_socket, asio::buffer(mensaje), error);
+
+    if (!error) {
+        return true;
+    }
     return false;
 }
 
