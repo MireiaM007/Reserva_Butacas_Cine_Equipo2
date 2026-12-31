@@ -3,258 +3,134 @@
 #include <exception>
 #include <iostream>
 #include <thread>
-#include <utility>
 
 #include "Protocolo.h"
 
+// Para leer una peticion:   std::vector<std::string> partes = protocolo::partir(linea);
+//                           if (partes[0] == protocolo::RESERVE) ...
+// Para montar un mensaje:   protocolo::unir({protocolo::OK, protocolo::RESERVE, sesion, ...})
+// Las butacas de RESERVE S1 F5 F6:  protocolo::resto(partes, 2)  ->  {"F5", "F6"}
 
 Servidor::Servidor(unsigned short puerto, Cine& cine)
     : _aceptador(_contexto), _cine(cine) {
-    // Abro el recibidor para usar direcciones IPv4, que es el tipo normal de dirección
-    // como 127.0.0.1. "v4" es simplemente la versión 4 de las direcciones de internet.
-    _aceptador.open(asio::ip::tcp::v4());
-    // Pido que se pueda volver a usar el puerto aunque el servidor se acabe de cerrar.
+    asio::ip::tcp::endpoint extremo(asio::ip::tcp::v4(), puerto);
+    _aceptador.open(extremo.protocol());
     _aceptador.set_option(asio::ip::tcp::acceptor::reuse_address(true));
-    // Le digo en qué dirección y puerto tiene que esperar clientes.
-    _aceptador.bind(asio::ip::tcp::endpoint(asio::ip::tcp::v4(), puerto));
-    // Empiezo a escuchar.
-    _aceptador.listen(asio::socket_base::max_listen_connections);
+    _aceptador.bind(extremo);
+    _aceptador.listen();
 }
-
 
 void Servidor::ejecutar() {
     while (true) {
         asio::error_code error;
         asio::ip::tcp::socket socket(_contexto);
         _aceptador.accept(socket, error);
-        // Me quedo esperando hasta que llegue un cliente y se conecte.
-
-        // Si ha habido algún error al aceptar...
         if (error) {
-            // Si el error es que han cancelado la espera (operation_aborted) salimos del bucle.
-            if (error == asio::error::operation_aborted) break;
-            // Si es otro error (por ejemplo, falta de recursos temporal), lo cuento en la consola
-            mostrar("Error al aceptar un cliente: " + error.message());
+            mostrar("Error al aceptar cliente: " + error.message());
             continue;
         }
-
-        // Hemos aceptado un cliente.
-        try {
-            std::thread(&Servidor::atender, this, std::move(socket)).detach();
-        // Si crear el hilo falla,lo recojo con catch para que el servidor no se muera. Escribo el problema y sigo
-        } catch (const std::exception& e) {
-            mostrar(std::string("No se pudo atender al cliente: ") + e.what());
-        }
+        std::thread hilo(&Servidor::atender, this, std::move(socket));
+        hilo.detach();
     }
-} 
+}
 
 void Servidor::mostrar(const std::string& texto) {
-    std::lock_guard<std::mutex> lk(_mutexConsola);
-    std::cout << texto << std::endl;
+    std::lock_guard<std::mutex> cerrojo(_mutexConsola);
+    std::cout << texto << '\n';
 }
 
 void Servidor::atender(asio::ip::tcp::socket socket) {
-    Conexion conexion(std::move(socket));
-    // Pido una descripción del cliente para los mensajes de la consola, algo como "IP:puerto".
-    const std::string descripcion = conexion.descripcion();
-    // Escribo en la consola que ha entrado un cliente.
-    mostrar("Cliente conectado: " + descripcion);
+    Conexion conexion(std::move(socket));                // toma el socket del cliente (solo vive en este hilo)
+    std::string quien = conexion.descripcion();          // guarda ip:puerto para los mensajes de consola
+    mostrar("Conectado: " + quien);                      // registra la nueva conexion en std::cout con mutex
 
-    // Aquí apuntaré el nombre con el que se presenta el cliente.
-    std::string nombre;
-    // Esta variable dice si ya se ha presentado correctamente con HELLO. Empieza en false (no).
-    bool identificado = false;
+    std::string nombre;                                  // nombre del cliente una vez aceptado su HELLO
+    std::string linea;                                   // almacenara cada linea leida sin el '\n'
+    bool demasiadoLarga = false;                         // indica si la linea supero MAX_LINEA (200 chars)
 
-    while (true) {
-        // Aquí guardaré la siguiente línea que mande el cliente, ya sin el salto de línea.
-        std::string linea;
-        // Esta variable dirá si la línea era demasiado larga
-        bool demasiadoLarga = false;
-        if (!conexion.leerLinea(linea, demasiadoLarga)) {
-            // Si el motivo fue que era demasiado larga, respondo ERROR BAD_COMMAND.
-            if (demasiadoLarga) {
-                // Mando la respuesta de error.
-                if (!conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}))) {
-                    break;
-                }
-                continue;
+    // Fase 1: identificacion obligatoria con HELLO antes de aceptar otras ordenes
+    while (nombre.empty()) {                             // repite hasta recibir un HELLO valido o desconectar
+        if (!conexion.leerLinea(linea, demasiadoLarga)) { // lee la siguiente linea usando framing (Tema 12)
+            if (demasiadoLarga) {                        // si se llenaron los 200 caracteres sin '\n'
+                conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND})); // responde ERROR BAD_COMMAND
             }
-            break;
+            mostrar("Desconectado antes de HELLO: " + quien); // avisa en consola del cierre sin identificarse
+            return;                                      // termina el hilo sin tumbar el servidor (Req. 7)
         }
 
-        std::vector<std::string> partes = protocolo::partir(linea);
-        // Si la línea estaba vacía o solo tenía espacios, no hay orden que entender.
-        if (partes.empty()) {
-            // Respondo ERROR BAD_COMMAND. Si no se puede enviar, salgo del bucle.
-            if (!conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}))) {
-                break;
-            }
-            // La conexión sigue viva; paso a leer la siguiente línea.
-            continue;
+        std::vector<std::string> partes = protocolo::partir(linea); // separa la linea por espacios en tokens
+        if (partes.empty()) {                            // si el cliente envio una linea vacia o solo espacios
+            conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND})); // responde ERROR BAD_COMMAND
+            continue;                                    // vuelve a esperar otra linea
         }
 
-        // Si la primera palabra es QUIT, el cliente quiere despedirse.
-        if (partes[0] == protocolo::QUIT) {
-            // QUIT no lleva nada más detrás. Si le han puesto argumentos, está mal escrito.
-            if (partes.size() != 1) {
-                // Aviso con BAD_COMMAND. Si no se puede enviar, salgo del bucle.
-                if (!conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}))) {
-                    break;
-                }
-                // No era un QUIT válido, así que seguimos atendiendo al cliente.
-                continue;
-            }
-            conexion.enviar(protocolo::BYE);
-            // Salgo del bucle. Abajo se quitará de la lista de clientes si estaba apuntado.
-            break;
+        if (partes[0] == protocolo::QUIT) {              // si el cliente decide salir antes de identificarse
+            conexion.enviar(protocolo::BYE);             // responde BYE segun el protocolo
+            mostrar("Salio antes de HELLO: " + quien);   // registra la salida en consola
+            return;                                      // termina este hilo limpiamente
         }
 
-        // Si la primera palabra es HELLO, el cliente se quiere presentar con un nombre.
-        if (partes[0] == protocolo::HELLO) {
-            // HELLO debe ser exactamente "HELLO nombre".
-            if (identificado || partes.size() != 2) {
-                // Respondo BAD_COMMAND. Si no se puede enviar, salgo del bucle.
-                if (!conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}))) {
-                    break;
-                }
-                // Seguimos con la conversación normal.
-                continue;
-            }
-
-            // Intento apuntar a este cliente con el nombre "partes[1]" en la lista de conectados.
-            
-            if (!_clientes.anadir(partes[1], conexion)) {
-                // El nombre ya está en uso por otra persona. Respondo ERROR NAME_TAKEN
-                if (!conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::NAME_TAKEN}))) {
-                    break;
-                }
-                // El cliente sigue conectado y puede probar con otro nombre.
-                continue;
-            }
-
-            // El nombre era libre y ya está apuntado. Ahora le mando WELCOME con su nombre.
-            if (!conexion.enviar(protocolo::unir({protocolo::WELCOME, partes[1]}))) {
-                // Si no se pudo enviar la bienvenida, este cliente no se ha presentado de verdad.
-                // Lo quito de la lista para no dejar su nombre ocupado sin motivo y salgo.
-                _clientes.quitar(partes[1]);
-                break;
-            }
-
-            // La bienvenida salió bien. Ahora sí guardo su nombre en la variable local y
-            // marco "identificado" como verdadero para permitirle el resto de órdenes.
-            nombre = partes[1];
-            identificado = true;
-            // Escribo en la consola del servidor que este cliente ya se ha presentado, con
-            // su nombre y la dirección desde la que se conectó entre paréntesis.
-            mostrar("Cliente identificado: " + nombre + " (" + descripcion + ")");
-            // Se acabó el HELLO; pasamos a leer la siguiente petición.
-            continue;
+        if (partes[0] != protocolo::HELLO) {             // cualquier peticion distinta de HELLO antes de entrar
+            conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::NO_NAME})); // responde ERROR NO_NAME
+            continue;                                    // vuelve a pedir HELLO
         }
 
-        //Si el cliente no esta indentificado, le devolvemos NO_NAME.
-        if (!identificado) {
-            // Mando ERROR NO_NAME. Si falla el envío, salgo del bucle; si no, sigo leyendo.
-            if (!conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::NO_NAME}))) break;
-            continue;
+        if (partes.size() != 2) {                        // HELLO debe tener exactamente una palabra como nombre
+            conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND})); // responde ERROR BAD_COMMAND
+            continue;                                    // vuelve a pedir HELLO
         }
 
-        if (!tratarPeticion(conexion, nombre, partes)) break;
-    }  // Fin del bucle de conversación con este cliente.
+        if (!_clientes.anadir(partes[1], conexion)) {    // comprueba y anade el nombre en un solo paso atomico (Req. 4)
+            conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::NAME_TAKEN, partes[1]})); // avisa de nombre repetido
+            continue;                                    // deja que el cliente pruebe con otro nombre
+        }
 
-    // Hemos salido del bucle por QUIT o porque se cortó la conexión. Si el cliente llegó a
-    // identificarse, lo quito de la lista para que su nombre vuelva a estar libre.
-    if (identificado) _clientes.quitar(nombre);
-    // Escribo en la consola que el cliente se ha ido, con su nombre y su dirección.
-    // Si no llegó a presentarse, el nombre estará vacío, pero la dirección se ve igual.
-    mostrar("Cliente desconectado: " + nombre + " (" + descripcion + ")");
+        nombre = partes[1];                              // guarda el nombre ya reservado en ListaClientes
+        if (!conexion.enviar(protocolo::unir({protocolo::WELCOME, nombre}))) { // envia WELCOME <nombre>
+            _clientes.quitar(nombre);                    // si falla el envio, libera el nombre antes de destruir conexion
+            mostrar("Desconectado al enviar WELCOME: " + nombre + " (" + quien + ")"); // registra el cierre
+            return;                                      // termina el hilo sin entrar en el bucle de peticiones
+        }
+        mostrar("Identificado: " + nombre + " (" + quien + ")"); // registra el alta del cliente en consola
+    }
+
+    // Fase 2: bucle principal de peticiones hasta QUIT o desconexion
+    while (true) {                                       // atiende una peticion por iteracion
+        if (!conexion.leerLinea(linea, demasiadoLarga)) { // lee la siguiente linea del cliente (Tema 12)
+            if (demasiadoLarga) {                        // si la linea supero protocolo::MAX_LINEA (200 chars)
+                conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND})); // avisa ERROR BAD_COMMAND
+            }
+            break;                                       // sale del bucle para limpiar y cerrar el hilo (Req. 7)
+        }
+
+        std::vector<std::string> partes = protocolo::partir(linea); // divide la linea en tokens separados por espacio
+        if (partes.empty()) {                            // si llego una linea vacia o solo espacios
+            if (!conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}))) { // responde ERROR BAD_COMMAND
+                break;                                   // si ya no se puede escribir, termina la sesion
+            }
+            continue;                                    // sigue esperando la siguiente peticion
+        }
+
+        if (partes[0] == protocolo::QUIT) {              // si el cliente pide cerrar de forma ordenada
+            conexion.enviar(protocolo::BYE);             // responde BYE segun el protocolo
+            break;                                       // sale del bucle para quitar al cliente de la lista
+        }
+
+        if (!tratarPeticion(conexion, nombre, partes)) { // delega SESSIONS, MAP, RESERVE, CANCEL (Sesion 2)
+            break;                                       // si tratarPeticion devuelve false, ya no se puede escribir
+        }
+    }
+
+    _clientes.quitar(nombre);                            // quita al cliente ANTES de destruir la variable local conexion
+    mostrar("Desconectado: " + nombre + " (" + quien + ")"); // registra la desconexion (sus reservas se mantienen)
 }
 
 bool Servidor::tratarPeticion(Conexion& conexion, const std::string& nombre,
                               const std::vector<std::string>& partes) {
-    // Por si acaso llega una lista vacía (no debería, ya lo miró atender), respondemos
-    // que la orden está mal y devolvemos si se pudo enviar.
-    if (partes.empty()) {
-        return conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}));
-    }
-
-    const std::string& orden = partes[0];
-
-    // ---------- ORDEN SESSIONS: pedir la lista de sesiones ----------
-    if (orden == protocolo::SESSIONS) {
-        // SESSIONS va sola, sin nada más. Si trae más palabras, está mal escrita.
-        if (partes.size() != 1) {
-            // Respondo ERROR BAD_COMMAND y devuelvo si se pudo enviar (true) o no (false).
-            return conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}));
-        }
-        // Pido a Cine una copia de la lista de sesiones.
-        std::vector<DatosSesion> sesiones = _cine.sesiones();
-        // Recorro una a una todas las sesiones para responder una línea por cada una.
-        for (const DatosSesion& sesion : sesiones) {
-            
-            std::string respuesta =
-                protocolo::unir({protocolo::SESSION, sesion.id, sesion.hora, sesion.titulo});
-            // Mando la línea. Si falla el envío, devuelvo false para que se cierre la atención.
-            if (!conexion.enviar(respuesta)) return false;
-        }
-        return conexion.enviar(protocolo::END);
-    }
-
-    // ---------- ORDEN MAP: pedir el mapa de una sesión ----------
-    if (orden == protocolo::MAP) {
-        // MAP tiene que ser exactamente "MAP sesion" (dos palabras). Si no, está mal escrita.
-        if (partes.size() != 2) {
-            // Respondo ERROR BAD_COMMAND y devuelvo el resultado del envío.
-            return conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}));
-        }
-        const std::string& sesion = partes[1];
-        std::string mapa;
-        Resultado r = _cine.mapa(sesion, nombre, mapa);
-        // Si la ficha dice que no fue correcto, convierto el motivo en un texto de error con textoError y se lo mando al cliente. 
-        if (!r.correcto) return conexion.enviar(textoError(r, sesion));
-        // Si fue bien, monto "MAP sesion " seguido de los 80 símbolos y lo mando.
-        return conexion.enviar(protocolo::unir({protocolo::MAP, sesion, mapa}));
-    }
-
-    // ---------- ÓRDENES RESERVE Y CANCEL: reservar o cancelar butacas ----------
-    if (orden == protocolo::RESERVE || orden == protocolo::CANCEL) {
-        //Tiene que ser 2 palabras o mas si o si.
-        if (partes.size() < 2) {
-            // Respondo ERROR BAD_COMMAND y devuelvo si se pudo enviar.
-            return conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}));
-        }
-        // La segunda palabra es la sesión. Los trozos desde la posición 2 hasta el final
-        // son las butacas: en "RESERVE S1 F5 F6", resto(partes, 2) da {"F5", "F6"}.
-        const std::string& sesion = partes[1];
-        std::vector<std::string> butacas = protocolo::resto(partes, 2);
-        // Apunto si esta orden es una reserva (true) o una cancelación (false). Con "? :"
-        const bool esReserva = (orden == protocolo::RESERVE);
-
-
-        Resultado r = esReserva ? _cine.reservar(sesion, butacas, nombre)
-                                : _cine.cancelar(sesion, butacas, nombre);
-        // Si Cine dice que no se pudo (sesión inexistente, butaca mal, ocupada, no es tuya...), convierto el motivo en "ERROR ..."
-        if (!r.correcto) return conexion.enviar(textoError(r, sesion));
-
-        // Si llegamos aquí, la reserva o cancelación se hizo correctamente y ya está guardada en el fichero.
-
-        std::vector<std::string> respuesta = {protocolo::OK, orden, sesion};
-        respuesta.insert(respuesta.end(), butacas.begin(), butacas.end());
-        // Mando la confirmación al cliente y guardo en "contestado" si se pudo enviar.
-        bool contestado = conexion.enviar(protocolo::unir(respuesta));
-
-
-        std::vector<std::string> aviso = {esReserva ? protocolo::TAKEN : protocolo::FREED, sesion};
-        aviso.insert(aviso.end(), butacas.begin(), butacas.end());
-
-        _clientes.difundir(protocolo::unir(aviso), nombre);
-        // Devuelvo si se pudo confirmar al autor. Si no, atender() cortará la conversación.
-        return contestado;
-    }
-
-    // Si hemos llegado hasta aquí, la orden no es ninguna de las que entiende el servidor.
-    // Respondo ERROR BAD_COMMAND y devuelvo si se pudo enviar.
-    return conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}));
-}  // Fin de tratarPeticion.
+    // TODO: SESSIONS, MAP, RESERVE y CANCEL (tabla "Peticiones del cliente").
+    //       Los avisos TAKEN y FREED, segun el apartado "Avisos del servidor".
+    return false;
+}
 
 // ---- YA HECHO -------------------------------------------------------------
 
