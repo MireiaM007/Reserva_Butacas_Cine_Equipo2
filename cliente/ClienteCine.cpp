@@ -13,13 +13,47 @@ ClienteCine::ClienteCine(const std::string& servidor, unsigned short puerto)
 // ---- POR HACER -------------------------------------------------------------
 
 bool ClienteCine::enviar(const std::string& texto) {
-    // TODO: framing (anadir protocolo::FIN_LINEA). Solo envia el hilo principal.
-    return false;
+    // Le pego el salto de linea al final. Es como pulsar Enter: asi el servidor sabe
+    // donde acaba el mensaje y no se queda esperando a que lleguen mas letras.
+    std::string mensaje = texto + protocolo::FIN_LINEA;
+    // Aqui se queda apuntado si hay algun fallo al enviar. Si lo hay, el programa no se cae.
+    asio::error_code error;
+    // Mando el mensaje entero por el socket. Si sale mal, el error se guarda en "error".
+    asio::write(_socket, asio::buffer(mensaje), error);
+    // Si no hay error devuelvo true y si lo hay devuelvo false.
+    // El signo ! es "no", asi que !error se lee como "no hay error".
+    return !error;
 }
 
+// Lee una linea que llega del servidor y la mete en "linea". Devuelve true si la ha
+// leido entera y false si se ha cerrado la conexion o ha fallado algo.
+// El & de "linea" es para cambiarla de verdad desde aqui dentro, no para gastar una copia.
 bool ClienteCine::leerLinea(std::string& linea) {
-    // TODO: framing, como en el servidor, con _buffer (Tema 12).
-    return false;
+    // Aqui apunto si hay algun problema al leer.
+    asio::error_code error;
+    // read_until se queda esperando a que llegue el salto de linea. Lo que va llegando
+    // se guarda en _buffer, que es como una caja, y no dejamos que pase de 200 caracteres.
+    // "leidos" es lo que ha usado de esa caja, contando tambien el salto de linea.
+    std::size_t leidos = asio::read_until(
+        _socket, asio::dynamic_buffer(_buffer, protocolo::MAX_LINEA),
+        protocolo::FIN_LINEA, error);
+    // Si hubo error o no se leyo nada, no tengo linea que devolver.
+    if (error || leidos == 0) return false;
+
+    // Paso a "linea" lo que acabamos de leer, empezando por el principio de la caja.
+    linea.assign(_buffer, 0, leidos);
+    // Ya he copiado esa parte, asi que la quito de la caja. Si detras habia llegado
+    // el principio de otra linea, se queda ahi para la proxima vez.
+    _buffer.erase(0, leidos);
+
+    // Para quien me llama, la linea no tiene que llevar el salto de linea del final.
+    // Miro antes que haya al menos un caracter, por si acaso.
+    if (linea.size() >= protocolo::FIN_LINEA.size()) {
+        // Quito el ultimo caracter, que es justo el salto de linea.
+        linea.erase(linea.size() - protocolo::FIN_LINEA.size());
+    }
+    // Todo ha ido bien, asi que devuelvo true.
+    return true;
 }
 
 void ClienteCine::recibir() {

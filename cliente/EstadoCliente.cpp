@@ -1,6 +1,6 @@
 //Trae la declaración de la clase y sus atributos: _mutex, _sesion, _mapa y _sesiones
 #include "EstadoCliente.h"
-//Trae constantes y funciones comunes, ejemplo FILAS o indiceButaca
+//Trae constantes y funciones comunes, ejemplo FILAS, COLUMNAS, indiceButaca, ...
 #include "Protocolo.h"
 
 void EstadoCliente::guardarSesion(const std::string& sesion, const std::string& descripcion) { //const std::string& recibe el texto sin copiarlo ni modificarlo
@@ -16,9 +16,9 @@ std::string EstadoCliente::cabecera(const std::string& sesion) {
     //Sección Crítica (SC)
     auto it = _sesiones.find(sesion);     //.find busca pero no crea la clave si no existe. auto deja que el compilador deduzca el tipo
     if (it == _sesiones.end()) { //.end() : no encontrado, se devolverá el identificador
-        return "Sesion " + sesion;
+        return "Sesion " + sesion; //Devuelve ejemplo: Sesion S1
     }
-    return "Sesion " + sesion + " - " + it->second; //it->second : calor del diccionario (horario y título de película)
+    return "Sesion " + sesion + " - " + it->second; //it->second : calor del diccionario (horario y título de película). Devuelve ejemplo: Sesion S1 - 18:00 - Película 1
 } //Se abre automáticamente
 
 std::string EstadoCliente::sesionActual() {
@@ -29,13 +29,39 @@ std::string EstadoCliente::sesionActual() {
 } //Se abre automáticamente
 
 void EstadoCliente::ponerMapa(const std::string& sesion, const std::string& mapa) {
-    // TODO
-} 
+    // Un mapa que no tenga 80 caracteres (8 FILAS * 10 COLUMNAS) haria que dibujarMapa leyera fuera del string.
+    if (mapa.size() != (std::size_t)(protocolo::FILAS * protocolo::COLUMNAS)) { //(std::size_t) : convierte el 80 al mismo tipoq ue size()
+        return; //Devuelve None
+    }
+    //Cerrojo automático
+    std::lock_guard<std::mutex> lk(_mutex);
+    //Sección Crítica (SC)
+    //sesion y mapa se cambian juntos para que alguien no vea la sesión de uno con el mapa de otro
+    _sesion = sesion; 
+    _mapa = mapa;
+} //Se abre automáticamente
 
 bool EstadoCliente::cambiarButacas(const std::string& sesion, const std::vector<std::string>& butacas, const std::string& simbolo) {
-    // TODO: la posicion de cada butaca en _mapa es protocolo::indiceButaca(butaca).
-    return false;
-}
+    //Cerrojo automático
+    std::lock_guard<std::mutex> lk(_mutex);
+    //Sección Crítica (SC)
+    //Si el aviso es de otra sesión o no hay mapa, no se hace anda
+    if (sesion != _sesion || _mapa.empty()) {
+        return false;
+    }
+    //Enseña si se ha tocado algo
+    bool cambiado = false;
+    //El búcle for recorre las butacas
+    for (const std::string& b : butacas) {
+        int i = protocolo::indiceButaca(b);   // La butaca "A1" se convierte a índice 0, así hasta "H10" que será índice 79. -1 si está mal
+        if (i == -1) {
+            continue; //Si una butaca está mal escrita, pasa a la siguiente
+        }
+        _mapa[i] = simbolo[0]; //simbolo es un string de 1 caracter
+        cambiado = true; //true hay que redibujar
+    }
+    return cambiado;
+} //Se abre automáticamente
 
 std::string EstadoCliente::mapa() {
     //Cerrojo automático
