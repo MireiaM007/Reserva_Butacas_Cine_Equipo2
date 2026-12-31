@@ -13,7 +13,11 @@
 
 Servidor::Servidor(unsigned short puerto, Cine& cine)
     : _aceptador(_contexto), _cine(cine) {
-    // TODO: open, bind y listen en el puerto (Tema 10).
+    asio::ip::tcp::endpoint extremo(asio::ip::tcp::v4(), puerto);
+    _aceptador.open(extremo.protocol());
+    _aceptador.set_option(asio::ip::tcp::acceptor::reuse_address(true));
+    _aceptador.bind(extremo);
+    _aceptador.listen();
 }
 
 void Servidor::ejecutar() {
