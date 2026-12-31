@@ -20,18 +20,37 @@ Cine::Cine(AlmacenFicheros& almacen) : _almacen(almacen) {
     }
 }
 
+// Devuelve la posicion de la sesion en salas porque es lo más sencillo, o -1 si no existe.
 int Cine::buscar(const std::string& sesion) const {
-    // TODO
+    for (int i = 0; i < (int)_salas.size(); ++i) {
+        if (_salas[i].id() == sesion) {
+            return i;
+        }
+    }
     return -1;
 }
 
+// Reescribe el fichero con las reservas de todas las salas.
+// Quien la llama ya tiene cogido el mutex.
+// Si se cogiera de nuevo, deadlock porque mutex no es recursivo.
 void Cine::guardar() {
-    // TODO: juntar las reservas de todas las salas (Sala::reservas) y pasarselas al almacen.
+    std::vector<DatosReserva> todas;
+    for (const Sala& sala : _salas) {
+        for (const DatosReserva& r : sala.reservas()) {
+            todas.push_back(r);
+        }
+    }
+    _almacen.guardarReservas(todas);
 }
 
+// Devuelve una copia de los datos de las sesiones (para SESSIONS).
 std::vector<DatosSesion> Cine::sesiones() {
-    // TODO
-    return std::vector<DatosSesion>();
+    std::lock_guard<std::mutex> cerrojo(_mutex);
+    std::vector<DatosSesion> lista;
+    for (const Sala& sala : _salas) {
+        lista.push_back(DatosSesion{sala.id(), sala.hora(), sala.titulo()});
+    }
+    return lista;
 }
 
 Resultado Cine::mapa(const std::string& sesion, const std::string& nombre, std::string& mapa) {
