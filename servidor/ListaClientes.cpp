@@ -10,7 +10,8 @@ bool ListaClientes::anadir(const std::string& nombre, Conexion& conexion) {
 }
 
 void ListaClientes::quitar(const std::string& nombre) {
-    // TODO
+    std::lock_guard<std::mutex> cerrojo(_mutex);        // coge el mutex de la lista para modificar _clientes de forma segura
+    _clientes.erase(nombre);                            // borra la entrada del cliente; si no estaba, no hace nada
 }
 
 void ListaClientes::difundir(const std::string& linea, const std::string& excepto) {
