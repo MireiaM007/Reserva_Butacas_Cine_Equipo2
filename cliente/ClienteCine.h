@@ -8,49 +8,58 @@
 #include "Consola.h"
 #include "EstadoCliente.h"
 
-// Cliente de consola con dos hilos:
-// - el hilo principal (ejecutar) lee las ordenes del teclado y envia los mensajes;
-// - el hilo receptor (recibir) muestra todo lo que llega del servidor.
+// Cliente TCP de consola con una arquitectura de dos hilos:
+// - Hilo principal (se encarga de ejecutar): conecta, hace el handshake HELLO, lee teclado y envia ordenes.
+// - Hilo receptor (se encarga de recibir): lee lineas del servidor, actualiza _estado y redibuja el mapa.
 class ClienteCine {
 public:
+    // Inicializamos host, puerto y el socket TCP asociado al io_context interno.
     ClienteCine(const std::string& servidor, unsigned short puerto);
 
-    // Conecta, pide el nombre, lanza el hilo receptor y atiende las ordenes
-    // hasta "salir". Devuelve cuando el cliente ha terminado.
+    // Aqui podemos observar el ciclo completo del cliente: 
+    // 1. Se conecta al servidor
+    // 2. Pide el nombre hasta WELCOME
+    // 3. Lanza el hilo receptor 
+    // 4. Atiende ordenes hasta que se le indique "salir"/EOF
+    // 5. Hace un join() antes de volver.
     void ejecutar();
 
 private:
-    // Hilo receptor: lee lineas del servidor hasta BYE o desconexion.
+    // Aqui tenemos la rutina del hilo receptor: lee hasta BYE o desconexion y despacha cada mensaje.
     void recibir();
 
-    // Lo que hace el hilo receptor con cada linea que llega
-    // ("partes" es la linea ya separada con protocolo::partir).
+    // Interpreta un mensaje ya troceado del protocolo (SESSION, MAP, OK, TAKEN, FREED, ERR, BYE).
     void tratarMensaje(const std::vector<std::string>& partes);
 
-    // Traduce una orden en espanol a un mensaje del protocolo y lo envia.
-    // Devuelve false si el usuario ha escrito "salir" o la conexion se ha perdido.
+    // Traduce una orden de consola (sesiones, ver, reservar, cancelar, salir) al protocolo
+    // y la envia. Devuelve false al salir o si se pierde la conexion.
     bool tratarOrden(const std::vector<std::string>& partes);
 
-    // Convierte "ERROR <codigo> [detalle]" en un texto para la persona usuaria (YA HECHO).
+    // Convierte un mensaje de error del protocolo a un mensaje legible para el usuario.
     std::string explicarError(const std::vector<std::string>& partes);
 
-    // Envia el texto y el fin de linea. Solo envia el hilo principal.
+    // Envia una linea añadiendo el delimitador ('\n'). Que hemos diseñado para usarse solo desde el hilo principal.
     bool enviar(const std::string& texto);
 
-    // Lee la siguiente linea del servidor, sin el fin de linea. false si se ha cerrado.
+    // Lee hasta FIN_LINEA usando _buffer y framing acotado; devuelve false si hay error o cierre.
     bool leerLinea(std::string& linea);
 
-    // Dibuja el mapa de la sesion actual.
+    // Solicita copias protegidas a _estado y repinta el mapa de butacas en _consola.
     void dibujar();
 
-    // Texto de ayuda con las ordenes.
+    // Imprime las ordenes disponibles usando las constantes de ordenes::.
     void mostrarAyuda();
 
+    // Configuracion de conexion y contexto/socket de Asio (miembros privados con prefijo '_').
     std::string _servidor;
     unsigned short _puerto;
     asio::io_context _contexto;
     asio::ip::tcp::socket _socket;
-    std::string _buffer;   // lo leido del servidor que aun no se ha procesado
+
+    // Buffer residual de lectura TCP para conservar los bytes sobrantes entre las llamadas a leerLinea().
+    std::string _buffer;
+
+    // Encapsulan la impresion por consola y el estado local del mapa/sesion con sincronizacion.
     Consola _consola;
     EstadoCliente _estado;
 };
