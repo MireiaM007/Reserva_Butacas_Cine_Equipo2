@@ -40,11 +40,6 @@ bool Conexion::enviar(const std::string& texto) {
 }
 
 std::string Conexion::descripcion() {
-    // TODO: "ip:puerto" del otro extremo, sin excepciones (con asio::error_code).
-    return "desconocido";
-}
-
-std::string Conexion::descripcion() {
     asio::error_code error;
     asio::ip::tcp::endpoint extremo = _socket.remote_endpoint(error);   // el otro extremo
 

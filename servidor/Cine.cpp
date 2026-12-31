@@ -2,9 +2,22 @@
 
 #include "Protocolo.h"
 
+
+// Constructor: carga en memoria lo que hay en los ficheros.
+// No coge el mutex porque todavia no hay otros hilos usando el objeto.
 Cine::Cine(AlmacenFicheros& almacen) : _almacen(almacen) {
-    // TODO: crear una Sala por cada sesion de _almacen.cargarSesiones()
-    //       y ocupar las butacas de _almacen.cargarReservas().
+    // Una Sala por cada sesion del fichero.
+    for (const DatosSesion& s : _almacen.cargarSesiones()) {
+        _salas.push_back(Sala(s.id, s.hora, s.titulo));
+    }
+    // Se ocupan las butacas que ya estaban reservadas.
+    for (const DatosReserva& r : _almacen.cargarReservas()) {
+        int i = buscar(r.sesion);
+        // Se ignoran las lineas con una sesion o una butaca que no existen.
+        if (i != -1 && _salas[i].butacaValida(r.butaca)) {
+            _salas[i].ocupar(r.butaca, r.nombre);
+        }
+    }
 }
 
 int Cine::buscar(const std::string& sesion) const {
