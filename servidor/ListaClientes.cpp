@@ -1,8 +1,12 @@
 #include "ListaClientes.h"
 
 bool ListaClientes::anadir(const std::string& nombre, Conexion& conexion) {
-    // TODO: requisito de concurrencia 4.
-    return false;
+    std::lock_guard<std::mutex> cerrojo(_mutex);        // coge el mutex de la lista; se suelta solo al salir (RAII)
+    if (_clientes.find(nombre) != _clientes.end()) {    // comprueba si ya hay un cliente conectado con ese nombre
+        return false;                                   // nombre ocupado: no lo anade y devuelve false
+    }
+    _clientes[nombre] = &conexion;                      // guarda la direccion de la Conexion local del hilo (sin copiar)
+    return true;                                        // comprobacion y alta hechas en un solo paso atomico (Req. 4)
 }
 
 void ListaClientes::quitar(const std::string& nombre) {
