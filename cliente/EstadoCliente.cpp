@@ -3,8 +3,11 @@
 #include "Protocolo.h"
 
 void EstadoCliente::guardarSesion(const std::string& sesion, const std::string& descripcion) {
-    // TODO
-}
+    //Cerrojo automático
+    std::lock_guard<std::mutex> lk(_mutex); //El guardián se llama lk. Si no tuviese C++ lo destruiría en la misma línea y el mutex se abriría al instante.
+    //Sección Crítica (SC)
+    _sesiones[sesion] = descripcion; //Diccionario de strings con key la sesión "S1" y value el horario y película "18:00 - Pelicula 1"
+} //Se abre automáticamente
 
 std::string EstadoCliente::cabecera(const std::string& sesion) {
     // TODO
