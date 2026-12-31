@@ -13,20 +13,66 @@ ClienteCine::ClienteCine(const std::string& servidor, unsigned short puerto)
 // ---- POR HACER -------------------------------------------------------------
 
 bool ClienteCine::enviar(const std::string& texto) {
-    // TODO: framing (anadir protocolo::FIN_LINEA). Solo envia el hilo principal.
-    return false;
+    // Editamos la funcion enviar de la clase ClienteCine
+    std::string mensaje = texto + protocolo::FIN_LINEA;
+    asio::error_code error;
+    // Creamos el error code para guardar codigos de error. Ahora esta vacia
+    asio::write(_socket, asio::buffer(mensaje), error);
+    // Envia el mensaje que esta en mensaje mediante el socket al servidor. Si falla se crea un error.
+    return !error;
 }
 
+// Esta función lee del servidor hasta tener una línea completa y la guarda en "linea".
+// Devuelve true si ha conseguido una línea entera y false si se cerró la conexión
+// o si algo falló. "linea" se pasa con "&" para poder cambiarla desde dentro y que
+// quien llama vea el resultado; no es una simple copia que se pierda al terminar.
 bool ClienteCine::leerLinea(std::string& linea) {
-    // TODO: framing, como en el servidor, con _buffer (Tema 12).
-    return false;
+    asio::error_code error;
+    //Esto lee hasta que llega a un salto de linea o que se llene el buffer
+    std::size_t leidos = asio::read_until(
+        _socket, asio::dynamic_buffer(_buffer, protocolo::MAX_LINEA),
+        protocolo::FIN_LINEA, error);
+    // Si hubo error o no se leyó nada, devuelvo false.
+    if (error || leidos == 0) return false;
+
+    // Copio en "linea" lo justo desde el principio de la caja (_buffer) hasta los caracteres leídos.
+    // assign(caja, desde, cuántos) coge un trozo sin borrar todavía el original.
+    linea.assign(_buffer, 0, leidos);
+    // Ahora borro de la caja ese trozo ya usado.
+    _buffer.erase(0, leidos);
+
+    if (linea.size() >= protocolo::FIN_LINEA.size()) {
+        // Borro desde la posición del final menos el tamaño del salto de línea
+        // y sin indicar cuántos caracteres, lo que significa "quita lo que queda hasta el final".
+        linea.erase(linea.size() - protocolo::FIN_LINEA.size());
+    }
+    return true;
 }
+
 
 void ClienteCine::recibir() {
-    // TODO: hilo receptor. Leer lineas hasta BYE o hasta que se cierre la conexion;
-    //       cada linea se separa con protocolo::partir y se pasa a tratarMensaje.
-    //       Si se cierra la conexion, avisar con _consola.
-}
+    while (true) {
+        // Aquí guardaré la línea que consiga leer del servidor, ya sin el salto de línea.
+        std::string linea;
+        // Intento leer la siguiente línea. Si leerLinea devuelve false, es que no se puede
+        // seguir leyendo (conexión cerrada, error, línea demasiado larga...).
+        if (!leerLinea(linea)) {
+            _consola.escribir("Se ha perdido la conexion con el servidor");
+            // Salgo de la función y, por tanto, del bucle. Este hilo habrá terminado.
+            return;
+        }
+
+        std::vector<std::string> partes = protocolo::partir(linea);
+        // Si la línea estaba vacía o solo tenía espacios, no hay nada que tratar;
+        // "continue" salta directamente a la siguiente vuelta del bucle.
+        if (partes.empty()) continue;
+        // Llamo a tratarMensaje, que decide qué hacer según el primer trozo de la línea
+        tratarMensaje(partes);
+        // Si la primera palabra es BYE, el servidor se está despidiendo. tratarMensaje ya
+        // ha escrito "Hasta pronto"; ahora salgo del bucle para que este hilo acabe.
+        if (partes[0] == protocolo::BYE) return;
+    }
+}  // Fin de recibir. (El bucle solo se rompe con los return de arriba).
 
 // ---- YA HECHO (salvo los dos TODO de ejecutar) -----------------------------
 
@@ -61,7 +107,11 @@ void ClienteCine::ejecutar() {
     }
 
     // 3. Lanzar el hilo receptor y pedir la lista de sesiones.
-    // TODO: lanzar aqui el hilo receptor, que ejecuta recibir().
+    // Creamos un segundo hilo que ejecutará la función recibir() de este mismo objeto.
+    // "this" significa "este cliente en concreto"; así el hilo sabe de qué datos y de qué
+    // funciones tiene que estar pendiente. Desde este momento, este hilo lee el servidor
+    // sin parar mientras el principal sigue atendiendo el teclado. Cada uno hace su trabajo.
+    std::thread hiloReceptor(&ClienteCine::recibir, this);
     enviar(protocolo::SESSIONS);
     mostrarAyuda();
 
@@ -74,8 +124,10 @@ void ClienteCine::ejecutar() {
     }
     if (seguir) enviar(protocolo::QUIT);   // fin de la entrada (Ctrl+Z / Ctrl+D) sin "salir"
 
-    // TODO: esperar a que termine el hilo receptor (termina al recibir BYE
-    //       o al cerrarse la conexion).
+    // El hilo receptor termina al recibir BYE o al cerrarse la conexión. Aquí esperamos
+    // a que acabe de verdad antes de destruir el cliente. Si no esperáramos, el programa
+    // podría cerrar mientras el otro hilo todavía intenta usar cosas que ya no existen.
+    hiloReceptor.join();
 }
 
 bool ClienteCine::tratarOrden(const std::vector<std::string>& partes) {
