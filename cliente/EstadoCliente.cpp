@@ -15,13 +15,15 @@ std::string EstadoCliente::cabecera(const std::string& sesion) {
 }
 
 std::string EstadoCliente::sesionActual() {
-    // TODO
-    return "";
-}
+    //Cerrojo automático
+    std::lock_guard<std::mutex> lk(_mutex); //El guardián se llama lk. Sin nombre se detruye directamente y mutex se abre desprotegiendo.
+    //Sección Crítica (SC)
+    return _sesion; //Te enseña la string de la sesion actual
+} //Se abre automáticamente
 
 void EstadoCliente::ponerMapa(const std::string& sesion, const std::string& mapa) {
     // TODO
-}
+} 
 
 bool EstadoCliente::cambiarButacas(const std::string& sesion,
                                    const std::vector<std::string>& butacas,
