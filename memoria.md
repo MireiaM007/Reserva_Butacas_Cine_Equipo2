@@ -26,7 +26,7 @@ Equipo:
 | 22/12/2026 | 1 hora | Mireia, Vicent y Natanaël |
 
 **Resumen de la sesión (22/12/2026):**
-* 
+* Añadimos en Conexion.cpp la función para leer líneas y enviarlas (bool Conexion::leerLineas, bool Conexion::enviar)
 
 ## 2. Prueba de la carrera
 
