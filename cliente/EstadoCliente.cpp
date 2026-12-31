@@ -3,15 +3,22 @@
 //Trae constantes y funciones comunes, ejemplo FILAS, COLUMNAS, indiceButaca, ...
 #include "Protocolo.h"
 
-void EstadoCliente::guardarSesion(const std::string& sesion, const std::string& descripcion) { //const std::string& recibe el texto sin copiarlo ni modificarlo
-    //Cerrojo automático
-    std::lock_guard<std::mutex> lk(_mutex); //El guardián se llama lk. Si no tuviese C++ lo destruiría en la misma línea y el mutex se abriría al instante.
-    //Sección Crítica (SC)
-    _sesiones[sesion] = descripcion; //Diccionario de strings con key la sesión "S1" y value el horario y película "18:00 - Pelicula 1"
-} //Se abre automáticamente
+// Esta función apunta cómo es una sesión que nos ha dicho el servidor.
+// Por ejemplo: sesion = "S1" y descripcion = "18:00 - Pelicula 1".
+void EstadoCliente::guardarSesion(const std::string& sesion, const std::string& descripcion) {
+    // Cojo el candado que protege la lista de sesiones. La llave se suelta sola
+    // al terminar la función, aunque salgamos antes de tiempo con un return.
+    // Mientras la tengo, el otro hilo no puede leer ni cambiar esta lista.
+    std::lock_guard<std::mutex> lk(_mutex);
+    // En la agenda de sesiones (nombre -> descripción) pongo esta sesión.
+    // Si ya existía, se sustituye por lo nuevo; si no, se crea en ese momento.
+    _sesiones[sesion] = descripcion;
+}  // Aquí se suelta la llave automáticamente.
 
+// Esta función prepara el texto de arriba del mapa: la cabecera que se ve en pantalla.
+// Recibe el nombre de una sesión, por ejemplo "S1".
 std::string EstadoCliente::cabecera(const std::string& sesion) {
-    //Cerrojo automático
+    // Cojo el candado porque vamos a buscar en la agenda que también usa el otro hilo.
     std::lock_guard<std::mutex> lk(_mutex);
     //Sección Crítica (SC)
     auto it = _sesiones.find(sesion);     //.find busca pero no crea la clave si no existe. auto deja que el compilador deduzca el tipo
@@ -21,6 +28,8 @@ std::string EstadoCliente::cabecera(const std::string& sesion) {
     return "Sesion " + sesion + " - " + it->second; //it->second : calor del diccionario (horario y título de película). Devuelve ejemplo: Sesion S1 - 18:00 - Película 1
 } //Se abre automáticamente
 
+// Esta función solo dice qué sesión está mirando la persona en este momento.
+// Si aún no ha escrito "ver S1", por ejemplo, devuelve un texto vacío ("").
 std::string EstadoCliente::sesionActual() {
     //Cerrojo automático
     std::lock_guard<std::mutex> lk(_mutex); //El guardián se llama lk. Sin nombre se detruye directamente y mutex se abre desprotegiendo.
@@ -28,6 +37,8 @@ std::string EstadoCliente::sesionActual() {
     return _sesion; //Te enseña la string de la sesion actual
 } //Se abre automáticamente
 
+// Esta función se llama cuando el servidor manda el mapa de una sesión.
+// Aparte de guardar los 80 simbolitos, apunta esa sesión como la que estamos viendo.
 void EstadoCliente::ponerMapa(const std::string& sesion, const std::string& mapa) {
     // Un mapa que no tenga 80 caracteres (8 FILAS * 10 COLUMNAS) haria que dibujarMapa leyera fuera del string.
     if (mapa.size() != (std::size_t)(protocolo::FILAS * protocolo::COLUMNAS)) { //(std::size_t) : convierte el 80 al mismo tipoq ue size()
@@ -63,6 +74,7 @@ bool EstadoCliente::cambiarButacas(const std::string& sesion, const std::vector<
     return cambiado;
 } //Se abre automáticamente
 
+// Esta función entrega una copia del mapa actual para poder dibujarlo.
 std::string EstadoCliente::mapa() {
     //Cerrojo automático
     std::lock_guard<std::mutex> lk(_mutex); //El guardián se llama lk. Sin nombre SC desprotegida
