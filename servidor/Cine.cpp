@@ -53,8 +53,16 @@ std::vector<DatosSesion> Cine::sesiones() {
     return lista;
 }
 
+// Deja en "mapa" los 80 caracteres de la sesion vistos por "nombre".
 Resultado Cine::mapa(const std::string& sesion, const std::string& nombre, std::string& mapa) {
-    // TODO
+    std::lock_guard<std::mutex> cerrojo(_mutex);
+    // Se protege la lectura: otro hilo podria estar reservando.
+    int i = buscar(sesion);
+    if (i != -1) {
+        mapa = _salas[i].mapaPara(nombre);
+        return Resultado{true, Motivo::Ninguno, ""};
+    }
+    // Aqui solo se llega si la sesion no existe.
     return Resultado{false, Motivo::SinSesion, ""};
 }
 
