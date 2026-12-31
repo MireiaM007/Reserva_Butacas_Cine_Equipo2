@@ -87,16 +87,42 @@ void Servidor::atender(asio::ip::tcp::socket socket) {
 
         nombre = partes[1];                              // guarda el nombre ya reservado en ListaClientes
         if (!conexion.enviar(protocolo::unir({protocolo::WELCOME, nombre}))) { // envia WELCOME <nombre>
-            break;                                       // si falla el envio, sale para limpiar la lista
+            _clientes.quitar(nombre);                    // si falla el envio, libera el nombre antes de destruir conexion
+            mostrar("Desconectado al enviar WELCOME: " + nombre + " (" + quien + ")"); // registra el cierre
+            return;                                      // termina el hilo sin entrar en el bucle de peticiones
         }
         mostrar("Identificado: " + nombre + " (" + quien + ")"); // registra el alta del cliente en consola
     }
 
-    // TODO (siguiente commit): fase 2 - bucle de peticiones, QUIT y mensaje de desconexion.
+    // Fase 2: bucle principal de peticiones hasta QUIT o desconexion
+    while (true) {                                       // atiende una peticion por iteracion
+        if (!conexion.leerLinea(linea, demasiadoLarga)) { // lee la siguiente linea del cliente (Tema 12)
+            if (demasiadoLarga) {                        // si la linea supero protocolo::MAX_LINEA (200 chars)
+                conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND})); // avisa ERROR BAD_COMMAND
+            }
+            break;                                       // sale del bucle para limpiar y cerrar el hilo (Req. 7)
+        }
 
-    if (!nombre.empty()) {                               // si llego a registrarse en ListaClientes
-        _clientes.quitar(nombre);                        // lo quita ANTES de destruir la variable local conexion
+        std::vector<std::string> partes = protocolo::partir(linea); // divide la linea en tokens separados por espacio
+        if (partes.empty()) {                            // si llego una linea vacia o solo espacios
+            if (!conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}))) { // responde ERROR BAD_COMMAND
+                break;                                   // si ya no se puede escribir, termina la sesion
+            }
+            continue;                                    // sigue esperando la siguiente peticion
+        }
+
+        if (partes[0] == protocolo::QUIT) {              // si el cliente pide cerrar de forma ordenada
+            conexion.enviar(protocolo::BYE);             // responde BYE segun el protocolo
+            break;                                       // sale del bucle para quitar al cliente de la lista
+        }
+
+        if (!tratarPeticion(conexion, nombre, partes)) { // delega SESSIONS, MAP, RESERVE, CANCEL (Sesion 2)
+            break;                                       // si tratarPeticion devuelve false, ya no se puede escribir
+        }
     }
+
+    _clientes.quitar(nombre);                            // quita al cliente ANTES de destruir la variable local conexion
+    mostrar("Desconectado: " + nombre + " (" + quien + ")"); // registra la desconexion (sus reservas se mantienen)
 }
 
 bool Servidor::tratarPeticion(Conexion& conexion, const std::string& nombre,
