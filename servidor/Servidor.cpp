@@ -21,7 +21,17 @@ Servidor::Servidor(unsigned short puerto, Cine& cine)
 }
 
 void Servidor::ejecutar() {
-    // TODO: bucle de accept() y un hilo por cliente (requisito de concurrencia 1).
+    while (true) {
+        asio::error_code error;
+        asio::ip::tcp::socket socket(_contexto);
+        _aceptador.accept(socket, error);
+        if (error) {
+            mostrar("Error al aceptar cliente: " + error.message());
+            continue;
+        }
+        std::thread hilo(&Servidor::atender, this, std::move(socket));
+        hilo.detach();
+    }
 }
 
 void Servidor::mostrar(const std::string& texto) {
