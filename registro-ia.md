@@ -27,4 +27,19 @@ Este registro es obligatorio. Una entrada por cada prompt hecho a una IA (ChatGP
 
 ## Entrada 2
 
-(copiar el bloque de la entrada 1)
+- **Fecha: 31-12-2026**
+- **Persona: Vicent David Burgal**
+- **Herramienta: Claude**
+- **Por que se ha preguntado** (que problema o que duda habia): Uso de vectores
+
+- **Prompt** (copiado tal cual) o, si es autocompletado, **codigo sugerido** y que se ha cambiado de el: 
+
+```
+Por favor, ayúdame a recordar cómo se metían y sacaban elementos de un vector en c++  
+```
+
+- **Que se ha usado de la respuesta y que se ha descartado, y por que: Dado que era una consulta de contexto, no se ha implementado código dado**
+
+- **Como ha ayudado: Me ha ayudado a poner el vector de DatosSesion**
+
+- **Que concepto se ha aprendido o aclarado: Inserción y retirada de elementos en un vector**
