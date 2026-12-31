@@ -20,8 +20,13 @@ Cine::Cine(AlmacenFicheros& almacen) : _almacen(almacen) {
     }
 }
 
+// Devuelve la posicion de la sesion en salas porque es lo más sencillo, o -1 si no existe.
 int Cine::buscar(const std::string& sesion) const {
-    // TODO
+    for (int i = 0; i < (int)_salas.size(); ++i) {
+        if (_salas[i].id() == sesion) {
+            return i;
+        }
+    }
     return -1;
 }
 
