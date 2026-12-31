@@ -15,5 +15,10 @@ void ListaClientes::quitar(const std::string& nombre) {
 }
 
 void ListaClientes::difundir(const std::string& linea, const std::string& excepto) {
-    // TODO: requisito de concurrencia 6 ("Nunca dos mutex del reves").
+    std::lock_guard<std::mutex> cerrojo(_mutex);        // coge _mutex de la lista (siempre DESPUES de soltar el de Cine, Req. 6)
+    for (const auto& par : _clientes) {                 // recorre todos los clientes conectados (par.first=nombre, par.second=Conexion*)
+        if (par.first != excepto) {                     // omite al cliente que hizo la reserva o cancelacion (ya recibio su OK)
+            par.second->enviar(linea);                  // enviar() coge _mutexEnvio de esa Conexion (orden fijo: lista -> conexion)
+        }
+    }
 }
