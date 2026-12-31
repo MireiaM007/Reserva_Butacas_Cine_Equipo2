@@ -28,6 +28,22 @@ Equipo:
 **Resumen de la sesión (22/12/2026):**
 * Añadimos en Conexion.cpp la función para leer líneas y enviarlas (bool Conexion::leerLineas, bool Conexion::enviar)
 
+
+| Fecha | Duración | Asistentes |
+| :---: | :---: | :--- |
+| 31/12/2026 | 1:45 hora | Todo el equipo |
+
+**Resumen de la sesión (31/12/2026):**
+
+Comentamos y programamos los siguientes archivos:
+* cliente/EstadoCliente.cpp - Código con todos los métodos completos y comentarios.
+* servidor/Servidor.cpp - Código y comentarios.
+* servidor/Cine.cpp - Código y comentarios.
+* servidor/Conexion.cpp - Código y comentarios.
+* cliente/ClienteCine.cpp - Código y comentarios.
+* cliente/ClienteCine.h - Comentarios para quitarnos dudas.
+* servidor/ListaClientes.cpp - Código y comentarios.
+
 ## 2. Prueba de la carrera
 
 ```
