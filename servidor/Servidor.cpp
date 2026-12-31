@@ -25,7 +25,8 @@ void Servidor::ejecutar() {
 }
 
 void Servidor::mostrar(const std::string& texto) {
-    // TODO: escribir en std::cout sin que se mezclen las lineas de varios hilos.
+    std::lock_guard<std::mutex> cerrojo(_mutexConsola);
+    std::cout << texto << '\n';
 }
 
 void Servidor::atender(asio::ip::tcp::socket socket) {
