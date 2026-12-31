@@ -66,10 +66,39 @@ Resultado Cine::mapa(const std::string& sesion, const std::string& nombre, std::
     return Resultado{false, Motivo::SinSesion, ""};
 }
 
+
+// Reserva de 1 a 4 butacas. Todo o nada.
 Resultado Cine::reservar(const std::string& sesion, const std::vector<std::string>& butacas,
                          const std::string& nombre) {
-    // TODO: reglas fijas del enunciado (como mucho protocolo::MAX_BUTACAS) y
-    //       requisito de concurrencia 2 ("Comprobar y reservar en un solo paso").
+    // El mutex se mantiene desde que se comprueba hasta que se guarda.
+    std::lock_guard<std::mutex> cerrojo(_mutex);
+    int i = buscar(sesion);
+    if (i != -1) {
+        // Numero de butacas permitido: entre 1 y MAX_BUTACAS.
+        if (butacas.empty() || butacas.size() > protocolo::MAX_BUTACAS) {
+            return Resultado{false, Motivo::ButacaMal, ""};
+        }
+        // Primero se comprueban TODAS...
+        // Todas las butacas deben existir en la sala.
+        for (const std::string& b : butacas) {
+            if (!_salas[i].butacaValida(b)) {
+                return Resultado{false, Motivo::ButacaMal, b};
+            }
+        }
+        for (const std::string& b : butacas) {
+            if (!_salas[i].estaLibre(b)) {
+                return Resultado{false, Motivo::Ocupada, b};
+            }
+        }
+        // ...y solo entonces se reservan (todo o nada).
+        for (const std::string& b : butacas) {
+            _salas[i].ocupar(b, nombre);
+        }
+        // Se guarda antes de soltar el mutex.
+        guardar();
+        return Resultado{true, Motivo::Ninguno, ""};
+    }
+    // Aqui solo se llega si la sesion no existe.
     return Resultado{false, Motivo::SinSesion, ""};
 }
 
