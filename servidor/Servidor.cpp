@@ -15,7 +15,6 @@ Servidor::Servidor(unsigned short puerto, Cine& cine)
     : _aceptador(_contexto), _cine(cine) {
     asio::ip::tcp::endpoint extremo(asio::ip::tcp::v4(), puerto);
     _aceptador.open(extremo.protocol());
-    _aceptador.set_option(asio::ip::tcp::acceptor::reuse_address(true));
     _aceptador.bind(extremo);
     _aceptador.listen();
 }
@@ -133,8 +132,7 @@ void Servidor::atender(asio::ip::tcp::socket socket) {
     mostrar("Desconectado: " + nombre + " (" + quien + ")"); // registra la desconexion (sus reservas se mantienen)
 }
 
-bool Servidor::tratarPeticion(Conexion& conexion, const std::string& nombre,
-                              const std::vector<std::string>& partes) {
+bool Servidor::tratarPeticion(Conexion& conexion, const std::string& nombre, const std::vector<std::string>& partes) {
     // Esto en principio no pasa porque atender ya salta las lineas vacias, pero si llegara
     // una lista vacia respondo BAD_COMMAND y ya.
     if (partes.empty()) {
@@ -187,9 +185,8 @@ bool Servidor::tratarPeticion(Conexion& conexion, const std::string& nombre,
 
     // Si piden RESERVE o CANCEL...
     if (orden == protocolo::RESERVE || orden == protocolo::CANCEL) {
-        // Como minimo tienen que venir la orden y la sesion, o sea, 2 palabras. Si no,
-        // la orden esta mal. Si vienen sin butacas, ya lo mirara Cine y dira BAD_SEAT.
-        if (partes.size() < 2) {
+        // Como minimo tienen que venir la orden y la sesion, o sea, 2 palabras. Si no, la orden esta mal. Si vienen sin butacas, ya lo mirara Cine y dira BAD_SEAT.
+        if (partes.size() < 3) { //< 3 no incluye 3 (0, 1 o 2)
             // Respondo BAD_COMMAND y devuelvo si se pudo enviar.
             return conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}));
         }
