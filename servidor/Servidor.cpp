@@ -64,7 +64,11 @@ void Servidor::atender(asio::ip::tcp::socket socket) {
             continue;                                    // vuelve a esperar otra linea
         }
 
-        if (partes[0] == protocolo::QUIT) {              // si el cliente decide salir antes de identificarse
+        if (partes[0] == protocolo::QUIT) {              // salida antes de identificarse
+            if (partes.size() != 1) {
+                if (!conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}))) return;
+                continue;
+            }
             conexion.enviar(protocolo::BYE);             // responde BYE segun el protocolo
             mostrar("Salio antes de HELLO: " + quien);   // registra la salida en consola
             return;                                      // termina este hilo limpiamente
@@ -111,7 +115,11 @@ void Servidor::atender(asio::ip::tcp::socket socket) {
             continue;                                    // sigue esperando la siguiente peticion
         }
 
-        if (partes[0] == protocolo::QUIT) {              // si el cliente pide cerrar de forma ordenada
+        if (partes[0] == protocolo::QUIT) {              // salida ordenada
+            if (partes.size() != 1) {
+                if (!conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}))) break;
+                continue;
+            }
             conexion.enviar(protocolo::BYE);             // responde BYE segun el protocolo
             break;                                       // sale del bucle para quitar al cliente de la lista
         }

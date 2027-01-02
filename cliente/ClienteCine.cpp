@@ -84,14 +84,42 @@ void ClienteCine::ejecutar() {
         if (!std::getline(std::cin, nombre)) return;
         std::vector<std::string> palabras = protocolo::partir(nombre);
         if (palabras.size() != 1) continue;
-        std::string respuesta;
-        if (!enviar(protocolo::unir({protocolo::HELLO, palabras[0]})) || !leerLinea(respuesta)) {
+        std::string saludo = protocolo::unir({protocolo::HELLO, palabras[0]});
+        std::string posibleError = protocolo::unir({protocolo::ERR, protocolo::NAME_TAKEN, palabras[0]});
+        if (posibleError.size() + protocolo::FIN_LINEA.size() > protocolo::MAX_LINEA) {
+            _consola.escribir("El nombre es demasiado largo");
+            continue;
+        }
+        if (!enviar(saludo)) {
             _consola.escribir("Se ha perdido la conexion");
             return;
         }
-        std::vector<std::string> partes = protocolo::partir(respuesta);
-        if (!partes.empty() && partes[0] == protocolo::WELCOME) break;
-        _consola.escribir(explicarError(partes));
+
+        // Un aviso puede llegar entre el alta del nombre y WELCOME.
+        // Aun no hay mapa seleccionado; esperamos la respuesta al saludo.
+        bool identificado = false;
+        while (true) {
+            std::string respuesta;
+            if (!leerLinea(respuesta)) {
+                _consola.escribir("Se ha perdido la conexion");
+                return;
+            }
+            std::vector<std::string> partes = protocolo::partir(respuesta);
+            if (partes.empty()) continue;
+            if (partes[0] == protocolo::TAKEN || partes[0] == protocolo::FREED) continue;
+            if (partes[0] == protocolo::WELCOME && partes.size() == 2 &&
+                partes[1] == palabras[0]) {
+                identificado = true;
+                break;
+            }
+            if (partes[0] == protocolo::ERR) {
+                _consola.escribir(explicarError(partes));
+                break;
+            }
+            _consola.escribir("Respuesta inesperada al identificarse");
+            return;
+        }
+        if (identificado) break;
     }
 
     // 3. Lanzar el hilo receptor y pedir la lista de sesiones.
@@ -135,7 +163,7 @@ bool ClienteCine::tratarOrden(const std::vector<std::string>& partes) {
             std::string tipo = (orden == ordenes::RESERVAR) ? protocolo::RESERVE : protocolo::CANCEL;
             enviado = enviar(protocolo::unir({tipo, sesion, protocolo::unir(argumentos)}));
         }
-    } else if (orden == ordenes::SALIR) {
+    } else if (orden == ordenes::SALIR && argumentos.empty()) {
         enviar(protocolo::QUIT);
         return false;
     } else {
