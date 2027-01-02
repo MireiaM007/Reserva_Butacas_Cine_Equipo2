@@ -52,7 +52,14 @@ Comentamos y programamos los siguientes archivos:
 **Resumen de la sesión (1/1/2027):**
 
 Comentamos programamos y corregimos errores en los siguientes archivos:
-* ...
+* cliente/ClienteCine.cpp - Comentar y corregir
+* cliente/EstadoCliente.cpp - Corregir
+* servidor/Cine.cpp - Código y comentarios
+* servidor/Conexion.cpp - Código y comentarios
+* servidor/ListaClientes.cpp - Código y comentarios
+* servidor/Servidor.cpp - Completar código y comentar
+* registro-ia.md - Documentar los prompts de ia utilizados
+* memoria.md - Actualizar la sesión de hoy
 
 ## 2. Prueba de la carrera
 
