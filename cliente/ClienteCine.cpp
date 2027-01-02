@@ -100,7 +100,7 @@ void ClienteCine::ejecutar() {
     }
 
     // 2. El Handshake inicial: pedimos nombre hasta recibir WELCOME.
-    // Dodo que anu no existe el hilo receptor, el hilo principal enviara HELLO y leera la respuesta
+    // Dado que aun no existe el hilo receptor, el hilo principal enviara HELLO y leera la respuesta
     // directamente sin competir por _socket o _buffer.
     while (true) {
         _consola.escribir("Tu nombre (una palabra):");
@@ -216,7 +216,7 @@ bool ClienteCine::tratarOrden(const std::vector<std::string>& partes) {
         mostrarAyuda();
     }
 
-    // Si falla el envio (devido a un socket roto o una caida del servidor), cortamos el bucle principal.
+    // Si falla el envio (debido a un socket roto o una caida del servidor), cortamos el bucle principal.
     if (!enviado) {
         _consola.escribir("Se ha perdido la conexion con el servidor");
         return false;

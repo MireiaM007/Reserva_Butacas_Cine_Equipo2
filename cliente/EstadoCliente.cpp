@@ -5,7 +5,7 @@
 
 void EstadoCliente::guardarSesion(const std::string& sesion, const std::string& descripcion) { //const std::string& recibe el texto sin copiarlo ni modificarlo
     //Cerrojo automático
-    std::lock_guard<std::mutex> lk(_mutex); //El guardián se llama lk. Si no tuviese C++ lo destruiría en la misma línea y el mutex se abriría al instante.
+    std::lock_guard<std::mutex> lk(_mutex); //El guardián se llama lk. Si no tuviese nombre C++ lo destruiría en la misma línea y el mutex se abriría al instante.
     //Sección Crítica (SC)
     _sesiones[sesion] = descripcion; //Diccionario de strings con key la sesión "S1" y value el horario y película "18:00 - Pelicula 1"
 } //Se abre automáticamente
@@ -18,7 +18,7 @@ std::string EstadoCliente::cabecera(const std::string& sesion) {
     if (it == _sesiones.end()) { //.end() : no encontrado, se devolverá el identificador
         return "Sesion " + sesion; //Devuelve ejemplo: Sesion S1
     }
-    return "Sesion " + sesion + " - " + it->second; //it->second : calor del diccionario (horario y título de película). Devuelve ejemplo: Sesion S1 - 18:00 - Película 1
+    return "Sesion " + sesion + " - " + it->second; //it->second : valor del diccionario (horario y título de película). Devuelve ejemplo: Sesion S1 - 18:00 - Película 1
 } //Se abre automáticamente
 
 std::string EstadoCliente::sesionActual() {
@@ -31,7 +31,7 @@ std::string EstadoCliente::sesionActual() {
 void EstadoCliente::ponerMapa(const std::string& sesion, const std::string& mapa) {
     // Un mapa que no tenga 80 caracteres (8 FILAS * 10 COLUMNAS) haria que dibujarMapa leyera fuera del string.
     if (mapa.size() != (std::size_t)(protocolo::FILAS * protocolo::COLUMNAS)) { //(std::size_t) : convierte el 80 al mismo tipoq ue size()
-        return; //Devuelve None
+        return; //Sale sin cambiar nada
     }
     //Cerrojo automático
     std::lock_guard<std::mutex> lk(_mutex);
@@ -45,7 +45,7 @@ bool EstadoCliente::cambiarButacas(const std::string& sesion, const std::vector<
     //Cerrojo automático
     std::lock_guard<std::mutex> lk(_mutex);
     //Sección Crítica (SC)
-    //Si el aviso es de otra sesión o no hay mapa, no se hace anda
+    //Si el aviso es de otra sesión o no hay mapa, no se hace nada
     if (sesion != _sesion || _mapa.empty()) {
         return false;
     }
