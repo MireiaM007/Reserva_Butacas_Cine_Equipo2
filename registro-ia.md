@@ -43,3 +43,23 @@ Por favor, ayúdame a recordar cómo se metían y sacaban elementos de un vector
 - **Como ha ayudado: Me ha ayudado a poner el vector de DatosSesion**
 
 - **Que concepto se ha aprendido o aclarado: Inserción y retirada de elementos en un vector**
+
+---
+
+## Entrada 3
+
+- **Fecha: 1-1-2027**
+- **Persona: Mireia Martínez Lloret**
+- **Herramienta: Gemini**
+- **Por que se ha preguntado** (que problema o que duda habia): Al abrir Protocolo.h salía subrayado rojo en #include <string> y no sabíamos si el código estaba roto.
+
+- **Prompt** (copiado tal cual) o, si es autocompletado, **codigo sugerido** y que se ha cambiado de el:
+```
+Me sale C/C++(1696) cannot open source file "string" en VS Code, ¿es error de compilación o del editor?
+```
+
+- **Que se ha usado de la respuesta y que se ha descartado, y por que: Se usó la comprobación con CMake y la extensión de CMake Tools. Descartamos tocar los #include del proyecto base.**
+
+- **Como ha ayudado: Nos tranquilizó al separar un fallo de IntelliSense de una compilación real con CMake.**
+
+- **Que concepto se ha aprendido o aclarado: Que el editor marque un include no sustituye a comprobar si CMake compila sin errores.**
