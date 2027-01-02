@@ -274,15 +274,23 @@ void ClienteCine::mostrarAyuda() {
     _consola.escribir("Ordenes: " + ordenes::SESIONES + " | " + ordenes::VER + " S1 | " + ordenes::RESERVAR + " F5 F6 | " + ordenes::CANCELAR + " F5 | " + ordenes::SALIR);
 }
 
+// Traduce un mensaje de error recibido del servidor en un texto legible para el usuario.
+// Se espera que `partes` contenga el mensaje tokenizado del protocolo, por ejemplo:
+// [0] = tipo/prefijo (ej. "ERR"), [1] = código de error, [2] = detalle opcional (butaca, sesión, etc.).
 std::string ClienteCine::explicarError(const std::vector<std::string>& partes) {
+    // Extrae de forma segura el código de error y el detalle si existen; si faltan, quedan vacíos.
     std::string codigo = partes.size() >= 2 ? partes[1] : "";
     std::string detalle = partes.size() >= 3 ? partes[2] : "";
+
+    // Conflicto al reservar: se informa qué butaca falló y se aclara que la operación fue atómica.
     if (codigo == protocolo::TAKEN) {
         return "La butaca " + detalle + " ya esta ocupada. No se ha reservado ninguna.";
     }
+    // Conflicto al cancelar: se indica que el usuario no es dueño de la butaca y que no hubo cambios.
     if (codigo == protocolo::NOT_YOURS) {
         return "La butaca " + detalle + " no es tuya. No se ha cancelado ninguna.";
     }
+    // Validación de asientos: construye las reglas permitidas e incluye el asiento concreto si viene informado.
     if (codigo == protocolo::BAD_SEAT) {
         std::string reglas = "de A1 a H10, como mucho " + std::to_string(protocolo::MAX_BUTACAS);
         if (detalle.empty()) {
@@ -290,17 +298,23 @@ std::string ClienteCine::explicarError(const std::vector<std::string>& partes) {
         }
         return "Butaca incorrecta " + detalle + " (" + reglas + ").";
     }
+    // Sesión inexistente: referencia el identificador de sesión recibido en `detalle`.
     if (codigo == protocolo::NO_SESSION) {
         return "No existe la sesion " + detalle;
     }
+    // Registro/identificación: el nombre de usuario ya está ocupado por otro cliente.
     if (codigo == protocolo::NAME_TAKEN) {
         return "Ese nombre ya esta en uso. Elige otro.";
     }
+    // Estado previo requerido: se intenta operar antes de haber enviado el nombre del cliente.
     if (codigo == protocolo::NO_NAME) {
         return "Todavia no te has presentado con un nombre.";
     }
+    // Error de formato/sintaxis en el lado del servidor.
     if (codigo == protocolo::BAD_COMMAND) {
         return "El servidor no ha entendido el mensaje.";
     }
+
+    // Fallback para códigos no contemplados: reconstruye el mensaje original completo.
     return "Error del servidor: " + protocolo::unir(partes);
 }
