@@ -13,41 +13,46 @@ ClienteCine::ClienteCine(const std::string& servidor, unsigned short puerto)
 // ---- Framing e hilo receptor -----------------------------------------------
 
 bool ClienteCine::enviar(const std::string& texto) {
-    // Comprobamos que se produce Framing: añadiendo el delimitador de fin de linea ('\n') para 
-    // que el servidor sepa perfectamente donde termina cada mensaje al leer con asio::read_until.
-    // Asumimos que solo escribe el hilo principal (el hilo receptor solo lee),
-    // por lo que en este diseño no se protege _socket con mutex.
+    // Le pego el salto de linea al final. Es como pulsar Enter: asi el servidor sabe
+    // donde acaba el mensaje y no se queda esperando a que lleguen mas letras.
     std::string mensaje = texto + protocolo::FIN_LINEA;
-
-    // Usamos error_code en lugar de excepciones para detectar cortes o fallos de red sin tumbar el cliente.
+    // Aqui se queda apuntado si hay algun fallo al enviar. Si lo hay, el programa no se cae.
     asio::error_code error;
-
-    // asio::write nos garantiza enviar todos los bytes del buffer (o devolver error),
-    // a diferencia de una escritura parcial.
+    // Mando el mensaje entero por el socket. Si sale mal, el error se guarda en "error".
     asio::write(_socket, asio::buffer(mensaje), error);
-
+    // Si no hay error devuelvo true y si lo hay devuelvo false.
+    // El signo ! es "no", asi que !error se lee como "no hay error".
     return !error;
 }
 
+// Lee una linea que llega del servidor y la mete en "linea". Devuelve true si la ha
+// leido entera y false si se ha cerrado la conexion o ha fallado algo.
+// El & de "linea" es para cambiarla de verdad desde aqui dentro, no para gastar una copia.
 bool ClienteCine::leerLinea(std::string& linea) {
-    // Leemos del socket hasta encontrar el delimitador de fin de linea ('\n').
-    // Con dynamic_buffer con tope en MAX_LINEA evitamos que una linea infinita o corrupta
-    // agote la memoria; si llega mas de lo leido en esta linea, se queda en _buffer.
+    // Aqui apunto si hay algun problema al leer.
     asio::error_code error;
-    std::size_t n = asio::read_until(
+    // read_until se queda esperando a que llegue el salto de linea. Lo que va llegando
+    // se guarda en _buffer, que es como una caja, y no dejamos que pase de 200 caracteres.
+    // "leidos" es lo que ha usado de esa caja, contando tambien el salto de linea.
+    std::size_t leidos = asio::read_until(
         _socket, asio::dynamic_buffer(_buffer, protocolo::MAX_LINEA),
         protocolo::FIN_LINEA, error);
+    // Si hubo error o no se leyo nada, no tengo linea que devolver.
+    if (error || leidos == 0) return false;
 
-    // Incluimos desconexiones, errores de red o si no se encontro el delimitador '\n'
-    // dentro del limite MAX_LINEA.
-    if (error) return false;
+    // Paso a "linea" lo que acabamos de leer, empezando por el principio de la caja.
+    linea.assign(_buffer, 0, leidos);
+    // Ya he copiado esa parte, asi que la quito de la caja. Si detras habia llegado
+    // el principio de otra linea, se queda ahi para la proxima vez.
+    _buffer.erase(0, leidos);
 
-    // Extraemos solo el contenido util de la linea, sin el delimitador '\n' final.
-    linea = _buffer.substr(0, n - protocolo::FIN_LINEA.size());
-
-    // Consumimos del buffer exactamente los bytes de esta linea (incluido '\n')
-    // para que la siguiente a la que llamemos lea el siguiente mensaje.
-    _buffer.erase(0, n);
+    // Para quien me llama, la linea no tiene que llevar el salto de linea del final.
+    // Miro antes que haya al menos un caracter, por si acaso.
+    if (linea.size() >= protocolo::FIN_LINEA.size()) {
+        // Quito el ultimo caracter, que es justo el salto de linea.
+        linea.erase(linea.size() - protocolo::FIN_LINEA.size());
+    }
+    // Todo ha ido bien, asi que devuelvo true.
     return true;
 }
 
@@ -97,14 +102,42 @@ void ClienteCine::ejecutar() {
         if (!std::getline(std::cin, nombre)) return;
         std::vector<std::string> palabras = protocolo::partir(nombre);
         if (palabras.size() != 1) continue;
-        std::string respuesta;
-        if (!enviar(protocolo::unir({protocolo::HELLO, palabras[0]})) || !leerLinea(respuesta)) {
+        std::string saludo = protocolo::unir({protocolo::HELLO, palabras[0]});
+        std::string posibleError = protocolo::unir({protocolo::ERR, protocolo::NAME_TAKEN, palabras[0]});
+        if (posibleError.size() + protocolo::FIN_LINEA.size() > protocolo::MAX_LINEA) {
+            _consola.escribir("El nombre es demasiado largo");
+            continue;
+        }
+        if (!enviar(saludo)) {
             _consola.escribir("Se ha perdido la conexion");
             return;
         }
-        std::vector<std::string> partes = protocolo::partir(respuesta);
-        if (!partes.empty() && partes[0] == protocolo::WELCOME) break;
-        _consola.escribir(explicarError(partes));
+
+        // Un aviso puede llegar entre el alta del nombre y WELCOME.
+        // Aun no hay mapa seleccionado; esperamos la respuesta al saludo.
+        bool identificado = false;
+        while (true) {
+            std::string respuesta;
+            if (!leerLinea(respuesta)) {
+                _consola.escribir("Se ha perdido la conexion");
+                return;
+            }
+            std::vector<std::string> partes = protocolo::partir(respuesta);
+            if (partes.empty()) continue;
+            if (partes[0] == protocolo::TAKEN || partes[0] == protocolo::FREED) continue;
+            if (partes[0] == protocolo::WELCOME && partes.size() == 2 &&
+                partes[1] == palabras[0]) {
+                identificado = true;
+                break;
+            }
+            if (partes[0] == protocolo::ERR) {
+                _consola.escribir(explicarError(partes));
+                break;
+            }
+            _consola.escribir("Respuesta inesperada al identificarse");
+            return;
+        }
+        if (identificado) break;
     }
 
     // 3. Despertamos el hilo receptor y pedimos la lista inicial de sesiones.
@@ -158,8 +191,7 @@ bool ClienteCine::tratarOrden(const std::vector<std::string>& partes) {
             std::string tipo = (orden == ordenes::RESERVAR) ? protocolo::RESERVE : protocolo::CANCEL;
             enviado = enviar(protocolo::unir({tipo, sesion, protocolo::unir(argumentos)}));
         }
-    } else if (orden == ordenes::SALIR) {
-        // Cierre voluntario: enviamos QUIT y salimos del bucle sin esperar mas ordenes o modificaciones.
+    } else if (orden == ordenes::SALIR && argumentos.empty()) {
         enviar(protocolo::QUIT);
         return false;
     } else {
