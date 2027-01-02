@@ -185,8 +185,8 @@ bool Servidor::tratarPeticion(Conexion& conexion, const std::string& nombre, con
 
     // Si piden RESERVE o CANCEL...
     if (orden == protocolo::RESERVE || orden == protocolo::CANCEL) {
-        // Como minimo tienen que venir la orden y la sesion, o sea, 2 palabras. Si no, la orden esta mal. Si vienen sin butacas, ya lo mirara Cine y dira BAD_SEAT.
-        if (partes.size() < 3) { //< 3 no incluye 3 (0, 1 o 2)
+        // Como minimo vienen la orden, la sesion y una butaca (3 palabras). Si no, faltan partes.
+        if (partes.size() < 3) {
             // Respondo BAD_COMMAND y devuelvo si se pudo enviar.
             return conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}));
         }
