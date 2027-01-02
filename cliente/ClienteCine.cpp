@@ -63,7 +63,7 @@ void ClienteCine::recibir() {
 
         tratarMensaje(partes);
 
-        // Cierramos de forma limpia solicitando (tras QUIT): asi salimos sin mostrar un aviso de caida.
+        // Cerramos de forma limpia solicitando (tras QUIT): asi salimos sin mostrar un aviso de caida.
         if (partes[0] == protocolo::BYE) {
             return;
         }
@@ -276,7 +276,7 @@ void ClienteCine::mostrarAyuda() {
 
 // Traduce un mensaje de error recibido del servidor en un texto legible para el usuario.
 // Se espera que `partes` contenga el mensaje tokenizado del protocolo, por ejemplo:
-// [0] = tipo/prefijo (ej. "ERR"), [1] = código de error, [2] = detalle opcional (butaca, sesión, etc.).
+// [0] = tipo/prefijo (ej. "ERROR"), [1] = código de error, [2] = detalle opcional (butaca, sesión, etc.).
 std::string ClienteCine::explicarError(const std::vector<std::string>& partes) {
     // Extrae de forma segura el código de error y el detalle si existen; si faltan, quedan vacíos.
     std::string codigo = partes.size() >= 2 ? partes[1] : "";
