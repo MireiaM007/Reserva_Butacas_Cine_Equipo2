@@ -23,14 +23,14 @@ std::string EstadoCliente::cabecera(const std::string& sesion) {
 
 std::string EstadoCliente::sesionActual() {
     //Cerrojo automático
-    std::lock_guard<std::mutex> lk(_mutex); //El guardián se llama lk. Sin nombre se detruye directamente y mutex se abre desprotegiendo.
+    std::lock_guard<std::mutex> lk(_mutex); //El guardián se llama lk. Sin nombre se destruye directamente y mutex se abre desprotegiendo.
     //Sección Crítica (SC)
     return _sesion; //Te enseña la string de la sesion actual
 } //Se abre automáticamente
 
 void EstadoCliente::ponerMapa(const std::string& sesion, const std::string& mapa) {
     // Un mapa que no tenga 80 caracteres (8 FILAS * 10 COLUMNAS) haria que dibujarMapa leyera fuera del string.
-    if (mapa.size() != (std::size_t)(protocolo::FILAS * protocolo::COLUMNAS)) { //(std::size_t) : convierte el 80 al mismo tipoq ue size()
+    if (mapa.size() != (std::size_t)(protocolo::FILAS * protocolo::COLUMNAS)) { //(std::size_t) : convierte el 80 al mismo tipo que size()
         return; //Sale sin cambiar nada
     }
     //Cerrojo automático
@@ -42,6 +42,10 @@ void EstadoCliente::ponerMapa(const std::string& sesion, const std::string& mapa
 } //Se abre automáticamente
 
 bool EstadoCliente::cambiarButacas(const std::string& sesion, const std::vector<std::string>& butacas, const std::string& simbolo) {
+    // Evita acceder a simbolo[0] si llegase un simbolo vacio
+    if (simbolo.empty()) {
+        return false;
+    }
     //Cerrojo automático
     std::lock_guard<std::mutex> lk(_mutex);
     //Sección Crítica (SC)
