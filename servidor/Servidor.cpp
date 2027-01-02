@@ -64,7 +64,11 @@ void Servidor::atender(asio::ip::tcp::socket socket) {
             continue;                                    // vuelve a esperar otra linea
         }
 
-        if (partes[0] == protocolo::QUIT) {              // si el cliente decide salir antes de identificarse
+        if (partes[0] == protocolo::QUIT) {              // salida antes de identificarse
+            if (partes.size() != 1) {
+                if (!conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}))) return;
+                continue;
+            }
             conexion.enviar(protocolo::BYE);             // responde BYE segun el protocolo
             mostrar("Salio antes de HELLO: " + quien);   // registra la salida en consola
             return;                                      // termina este hilo limpiamente
@@ -111,7 +115,11 @@ void Servidor::atender(asio::ip::tcp::socket socket) {
             continue;                                    // sigue esperando la siguiente peticion
         }
 
-        if (partes[0] == protocolo::QUIT) {              // si el cliente pide cerrar de forma ordenada
+        if (partes[0] == protocolo::QUIT) {              // salida ordenada
+            if (partes.size() != 1) {
+                if (!conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}))) break;
+                continue;
+            }
             conexion.enviar(protocolo::BYE);             // responde BYE segun el protocolo
             break;                                       // sale del bucle para quitar al cliente de la lista
         }
@@ -127,10 +135,98 @@ void Servidor::atender(asio::ip::tcp::socket socket) {
 
 bool Servidor::tratarPeticion(Conexion& conexion, const std::string& nombre,
                               const std::vector<std::string>& partes) {
-    // TODO: SESSIONS, MAP, RESERVE y CANCEL (tabla "Peticiones del cliente").
-    //       Los avisos TAKEN y FREED, segun el apartado "Avisos del servidor".
-    return false;
-}
+    // Esto en principio no pasa porque atender ya salta las lineas vacias, pero si llegara
+    // una lista vacia respondo BAD_COMMAND y ya.
+    if (partes.empty()) {
+        return conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}));
+    }
+
+    // partes[0] es la orden. Uso & para no copiar el texto, solo le pongo un nombre corto.
+    const std::string& orden = partes[0];
+
+    // Si piden SESSIONS...
+    if (orden == protocolo::SESSIONS) {
+        // SESSIONS no lleva nada detras. Si viene con mas palabras, esta mal escrita.
+        if (partes.size() != 1) {
+            // Mando el error y devuelvo si se pudo enviar (true) o no (false).
+            return conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}));
+        }
+        // Pido a Cine la lista de sesiones. Me devuelve una copia con todas.
+        std::vector<DatosSesion> sesiones = _cine.sesiones();
+        // Recorro las sesiones una a una y monto una linea SESSION por cada una.
+        // El titulo puede tener espacios; como va al final, se manda entero sin problema.
+        for (const DatosSesion& sesion : sesiones) {
+            // Uno SESSION, el id, la hora y el titulo con espacios en medio.
+            std::string respuesta =
+                protocolo::unir({protocolo::SESSION, sesion.id, sesion.hora, sesion.titulo});
+            // Si falla el envio devuelvo false para que atender corte con este cliente.
+            if (!conexion.enviar(respuesta)) return false;
+        }
+        // Cuando ya he mandado todas las sesiones, mando END para decir que se acabo.
+        return conexion.enviar(protocolo::END);
+    }
+
+    // Si piden MAP...
+    if (orden == protocolo::MAP) {
+        // MAP tiene que ser "MAP" y la sesion, ni una palabra mas ni una menos.
+        if (partes.size() != 2) {
+            // Error de sintaxis y devuelvo si se pudo enviar.
+            return conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}));
+        }
+        // La sesion que quiere ver es la segunda palabra.
+        const std::string& sesion = partes[1];
+        // Aqui Cine me dejara los 80 caracteres del mapa. Le paso tambien el nombre
+        // para que ponga "M" en sus butacas y "X" en las de los demas.
+        std::string mapa;
+        Resultado r = _cine.mapa(sesion, nombre, mapa);
+        // Si Cine dice que no, saco el texto del error con textoError y lo mando.
+        if (!r.correcto) return conexion.enviar(textoError(r, sesion));
+        // Si todo va bien, mando MAP, la sesion y el mapa juntos.
+        return conexion.enviar(protocolo::unir({protocolo::MAP, sesion, mapa}));
+    }
+
+    // Si piden RESERVE o CANCEL...
+    if (orden == protocolo::RESERVE || orden == protocolo::CANCEL) {
+        // Como minimo tienen que venir la orden y la sesion, o sea, 2 palabras. Si no,
+        // la orden esta mal. Si vienen sin butacas, ya lo mirara Cine y dira BAD_SEAT.
+        if (partes.size() < 2) {
+            // Respondo BAD_COMMAND y devuelvo si se pudo enviar.
+            return conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}));
+        }
+        // La sesion es la segunda palabra. Las butacas son todo lo que venga despues:
+        // en "RESERVE S1 F5 F6", resto(partes, 2) saca {"F5", "F6"}.
+        const std::string& sesion = partes[1];
+        std::vector<std::string> butacas = protocolo::resto(partes, 2);
+        // Esto es como un if en una linea: si la orden es RESERVE vale true y si no false.
+        const bool esReserva = (orden == protocolo::RESERVE);
+        // Llamo a Cine. Si es reserva uso reservar y si no cancelar. Dentro se comprueba
+        // todo con su candado y se guarda el fichero. Al volver, el candado ya esta suelto.
+        Resultado r = esReserva ? _cine.reservar(sesion, butacas, nombre)
+                                : _cine.cancelar(sesion, butacas, nombre);
+        // Si no se pudo hacer, convierto el motivo en un ERROR y lo mando. No aviso a nadie
+        // porque no se ha cambiado ninguna butaca.
+        if (!r.correcto) return conexion.enviar(textoError(r, sesion));
+
+        // Si ha ido bien, monto la respuesta OK con la orden y la sesion y le anado las butacas.
+        std::vector<std::string> respuesta = {protocolo::OK, orden, sesion};
+        respuesta.insert(respuesta.end(), butacas.begin(), butacas.end());
+        // Se la mando a quien lo pidio y guardo si se pudo enviar o no.
+        bool contestado = conexion.enviar(protocolo::unir(respuesta));
+
+        // Ahora toca avisar a los demas. El aviso es TAKEN si se reservo o FREED si se cancelo.
+        // Lo hago ahora porque Cine ya ha soltado su candado y asi no hay riesgo de bloquearse.
+        std::vector<std::string> aviso = {esReserva ? protocolo::TAKEN : protocolo::FREED, sesion};
+        aviso.insert(aviso.end(), butacas.begin(), butacas.end());
+        // Anado las butacas al aviso y lo mando a todos menos a "nombre", que es el que
+        // acaba de hacer la operacion y ya tiene su OK.
+        _clientes.difundir(protocolo::unir(aviso), nombre);
+        // Devuelvo si se pudo mandar el OK. Si fue false, atender cerrara este cliente.
+        return contestado;
+    }
+
+    // Si la orden no es ninguna de estas, no la entiendo: ERROR BAD_COMMAND.
+    return conexion.enviar(protocolo::unir({protocolo::ERR, protocolo::BAD_COMMAND}));
+}  // Fin de tratarPeticion.
 
 // ---- YA HECHO -------------------------------------------------------------
 
