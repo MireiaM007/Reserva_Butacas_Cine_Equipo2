@@ -40,7 +40,7 @@ Comentamos y programamos los siguientes archivos:
 * servidor/Servidor.cpp - Código y comentarios.
 * servidor/Cine.cpp - Código y comentarios.
 * servidor/Conexion.cpp - Código y comentarios.
-* cliente/ClienteCine.cpp - Código y comentarios.
+* cliente/ClienteCine.cpp - Código con todos los métodos completos y comentarios.
 * cliente/ClienteCine.h - Comentarios para quitarnos dudas.
 * servidor/ListaClientes.cpp - Código y comentarios.
 
