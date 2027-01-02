@@ -57,10 +57,36 @@ Comentamos programamos y corregimos errores en los siguientes archivos:
 ## 2. Prueba de la carrera
 
 ```
-(pegar aqui la salida de prueba_carrera)
+PS C:\Users\mirei\Documents\1.Butacas_Cine\Reserva_Butacas_Cine_Equipo2> .\build\prueba_carrera\Debug\prueba_carrera.exe
+Prueba5: OK RESERVE S1 A1
+Prueba2: ERROR TAKEN A1
+Prueba13: ERROR TAKEN A1
+Prueba10: ERROR TAKEN A1
+Prueba9: ERROR TAKEN A1
+Prueba16: ERROR TAKEN A1
+Prueba1: ERROR TAKEN A1
+Prueba6: ERROR TAKEN A1
+Prueba7: ERROR TAKEN A1
+Prueba17: ERROR TAKEN A1
+Prueba20: ERROR TAKEN A1
+Prueba14: ERROR TAKEN A1
+Prueba11: ERROR TAKEN A1
+Prueba3: ERROR TAKEN A1
+Prueba15: ERROR TAKEN A1
+Prueba18: ERROR TAKEN A1
+Prueba19: ERROR TAKEN A1
+Prueba12: ERROR TAKEN A1
+Prueba8: ERROR TAKEN A1
+Prueba4: ERROR TAKEN A1
+----------------------------------------
+OK: 1 (debe ser 1)
+ERROR TAKEN A1: 19 (debe ser 19)
+Resultado: CORRECTO
 ```
 
 Por que solo un cliente consigue la butaca:
+Cine::reservar mantiene el mutex mientras comprueba, marca y guarda. El primer hilo ocupa A1 y los otros 19 la encuentran ocupada.
 
 ## 3. Por que los avisos se envian despues de soltar el mutex de Cine
+Enviar por red puede bloquearse, y con el mutex cogido pararía todas las reservas. Además, así no se tienen a la vez el mutex de Cine y los de la lista y las conexiones.
 
