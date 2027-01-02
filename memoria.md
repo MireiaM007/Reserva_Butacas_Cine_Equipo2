@@ -26,7 +26,7 @@ Equipo:
 | 22/12/2026 | 1 hora | Mireia, Vicent y Natanaël |
 
 **Resumen de la sesión (22/12/2026):**
-* Añadimos en Conexion.cpp la función para leer líneas y enviarlas (bool Conexion::leerLineas, bool Conexion::enviar)
+* Añadimos en Conexion.cpp la función para leer líneas y enviarlas (bool Conexion::leerLinea, bool Conexion::enviar)
 
 
 | Fecha | Duración | Asistentes |
@@ -43,6 +43,16 @@ Comentamos y programamos los siguientes archivos:
 * cliente/ClienteCine.cpp - Código con todos los métodos completos y comentarios.
 * cliente/ClienteCine.h - Comentarios para quitarnos dudas.
 * servidor/ListaClientes.cpp - Código y comentarios.
+
+
+| Fecha | Duración | Asistentes |
+| :---: | :---: | :--- |
+| 1/1/2027 | 2 horas | Todo el equipo |
+
+**Resumen de la sesión (1/1/2027):**
+
+Comentamos programamos y corregimos errores en los siguientes archivos:
+* ...
 
 ## 2. Prueba de la carrera
 
