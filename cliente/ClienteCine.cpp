@@ -40,18 +40,9 @@ bool ClienteCine::leerLinea(std::string& linea) {
     // Si hubo error o no se leyo nada, no tengo linea que devolver.
     if (error || leidos == 0) return false;
 
-    // Paso a "linea" lo que acabamos de leer, empezando por el principio de la caja.
-    linea.assign(_buffer, 0, leidos);
-    // Ya he copiado esa parte, asi que la quito de la caja. Si detras habia llegado
-    // el principio de otra linea, se queda ahi para la proxima vez.
+    // Copio la linea sin el salto de linea y la quito de la caja.
+    linea = _buffer.substr(0, leidos - protocolo::FIN_LINEA.size());
     _buffer.erase(0, leidos);
-
-    // Para quien me llama, la linea no tiene que llevar el salto de linea del final.
-    // Miro antes que haya al menos un caracter, por si acaso.
-    if (linea.size() >= protocolo::FIN_LINEA.size()) {
-        // Quito el ultimo caracter, que es justo el salto de linea.
-        linea.erase(linea.size() - protocolo::FIN_LINEA.size());
-    }
     // Todo ha ido bien, asi que devuelvo true.
     return true;
 }
@@ -112,41 +103,24 @@ void ClienteCine::ejecutar() {
         std::vector<std::string> palabras = protocolo::partir(nombre);
         if (palabras.size() != 1) continue;
         std::string saludo = protocolo::unir({protocolo::HELLO, palabras[0]});
-        std::string posibleError = protocolo::unir({protocolo::ERR, protocolo::NAME_TAKEN, palabras[0]});
-        if (posibleError.size() + protocolo::FIN_LINEA.size() > protocolo::MAX_LINEA) {
-            _consola.escribir("El nombre es demasiado largo");
-            continue;
-        }
         if (!enviar(saludo)) {
             _consola.escribir("Se ha perdido la conexion");
             return;
         }
-
-        // Un aviso puede llegar entre el alta del nombre y WELCOME.
-        // Aun no hay mapa seleccionado; esperamos la respuesta al saludo.
-        bool identificado = false;
-        while (true) {
-            std::string respuesta;
+        // Leemos hasta que llegue la respuesta al saludo. Si antes llega un aviso
+        // (TAKEN o FREED) de otro cliente, lo saltamos.
+        std::string respuesta;
+        std::vector<std::string> partes;
+        do {
             if (!leerLinea(respuesta)) {
                 _consola.escribir("Se ha perdido la conexion");
                 return;
             }
-            std::vector<std::string> partes = protocolo::partir(respuesta);
-            if (partes.empty()) continue;
-            if (partes[0] == protocolo::TAKEN || partes[0] == protocolo::FREED) continue;
-            if (partes[0] == protocolo::WELCOME && partes.size() == 2 &&
-                partes[1] == palabras[0]) {
-                identificado = true;
-                break;
-            }
-            if (partes[0] == protocolo::ERR) {
-                _consola.escribir(explicarError(partes));
-                break;
-            }
-            _consola.escribir("Respuesta inesperada al identificarse");
-            return;
-        }
-        if (identificado) break;
+            partes = protocolo::partir(respuesta);
+        } while (!partes.empty() && (partes[0] == protocolo::TAKEN || partes[0] == protocolo::FREED));
+
+        if (!partes.empty() && partes[0] == protocolo::WELCOME) break;
+        _consola.escribir(explicarError(partes));
     }
 
     // 3. Despertamos el hilo receptor y pedimos la lista inicial de sesiones.

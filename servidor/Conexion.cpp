@@ -31,6 +31,10 @@ bool Conexion::enviar(const std::string& texto) {
     asio::error_code error;
 
     std::string mensaje = texto + protocolo::FIN_LINEA;  // la respuesta, con el '\n'
+    // Ninguna linea puede pasar de 200 caracteres. Si pasa, la recortamos.
+    if (mensaje.size() > protocolo::MAX_LINEA) {
+        mensaje = mensaje.substr(0, protocolo::MAX_LINEA - 1) + protocolo::FIN_LINEA;
+    }
     asio::write(_socket, asio::buffer(mensaje), error);
 
     if (!error) {
